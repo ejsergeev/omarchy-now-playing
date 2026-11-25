@@ -184,4 +184,5 @@ metrics, the targets and the current numbers.
 ## Credits
 
 Started from Omarchy's built-in `omarchy.media` widget, whose MPRIS service it
-still builds on. Licensed under the [MIT License](LICENSE).
+still builds on; that part is © David Heinemeier Hansson, under Omarchy's MIT
+license. Licensed under the [MIT License](LICENSE), which carries both notices.
