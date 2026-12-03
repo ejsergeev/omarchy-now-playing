@@ -13,7 +13,7 @@ import "lib/Streams.js" as Streams
 
 // The plugin's state, one per shell and shared by the bar on every monitor:
 // which player plays and which one the popup shows (lib/MediaModel.js), the
-// track held steady for display with its cover and app icon, the shown
+// track held steady for display with its cover, the shown
 // player's volume, and the `media` IPC target the media keys reach.
 Item {
   id: root
@@ -41,7 +41,7 @@ Item {
   property string pinnedPlayerKey: ""
   // The source that played last, for the bar and the keys when nothing plays.
   property string lastPlayingKey: ""
-  property var playOrder: ({})
+  property var playOrder: ({})     // key -> serial (MediaModel.playOrder)
   property int playSerial: 0
 
   // What is actually sounding. The bar button follows it, so looking at a
@@ -76,8 +76,7 @@ Item {
   Instantiator {
     model: root.players
     delegate: SourceWatch {
-      id: watch
-      onPlayingChanged: root.playStateChanged(watch.modelData)
+      onPlayingChanged: root.syncPlayOrder()
       onHeld: function(key, track) { root.holdSource(key, track) }
       onReleased: function(key) { root.releaseSource(key) }
     }
@@ -96,31 +95,15 @@ Item {
     heldSources = next
   }
 
-  function playStateChanged(player) {
-    syncPlayOrder()
-    // A skip on a paused source started it: the others pause, as with play.
-    if (skipWatch.running && player.isPlaying && MediaModel.playerKey(player) === skipWatch.key) pauseOthers(skipWatch.key)
-  }
-
   // ── what the popup shows ────────────────────────────────────────────────
 
   readonly property var iconNames: MediaModel.iconNames(activePlayer, desktopIcon(activePlayer))
-  readonly property string sourceName: Display.capitalize(activePlayer ? activePlayer.identity || MediaModel.playerAppLabel(activePlayer) : "")
-  readonly property string sourceHost: MediaModel.sourceHost(activePlayer)
-  readonly property color iconColor: Color.bar.text
 
   readonly property TrackDisplay display: TrackDisplay {
     player: root.activePlayer
     playersByKey: root.playersByKey
     iconNames: root.iconNames
     probeScript: root.scriptPath("probe-art.sh")
-    metrics: root.metrics
-  }
-
-  readonly property AppIcon appIcon: AppIcon {
-    names: root.iconNames
-    color: root.iconColor
-    script: root.scriptPath("app-icon.sh")
     metrics: root.metrics
   }
 
@@ -168,8 +151,8 @@ Item {
     if (sourcePlayers.length > 1) showSource(MediaModel.playerKey(MediaModel.cycle(sourcePlayers, activePlayer, direction)))
   }
 
-  // ▶ plays a source and pauses every other one, so only one sounds at a
-  // time; ❚❚ just pauses it.
+  // ▶ plays a source and shows it; ❚❚ pauses it. Other sources are left as
+  // they are, as macOS does: two can play at once.
   function toggleSource(key) {
     var player = playersByKey[key]
     if (!player) return
@@ -177,47 +160,12 @@ Item {
       runAction("pause", false, key)
       return
     }
-    display.explicit = true
-    if (!playExclusive(key)) display.explicit = false
+    if (Actions.performAction(player, "play")) showSource(key)
   }
 
-  function playExclusive(key) {
-    var player = playersByKey[key]
-    if (!player || !(player.isPlaying || Actions.performAction(player, "play"))) return false
-    pauseOthers(key)
-    selectPlayer(key)
-    return true
-  }
-
-  function pauseOthers(key) {
-    for (var i = 0; i < players.length; i++) {
-      var other = players[i]
-      // A proxy (playerctld) forwards to real players: pausing it could pause
-      // the source just started.
-      if (other && other.isPlaying && MediaModel.playerKey(other) !== key && !MediaModel.isProxyPlayer(other))
-        Actions.performAction(other, "pause")
-    }
-  }
-
-  // Previous or next on the shown source. Many players start playing when
-  // the track changes; if this one does soon, the other sources pause, as
-  // with play. A proxy forwards to a real player the "others" would include,
-  // so skips on it never pause anything.
+  // Previous or next on the shown source.
   function skipTrack(action) {
-    if (!activePlayer) return
-    if (activePlayer.isPlaying || MediaModel.isProxyPlayer(activePlayer)) {
-      skipWatch.stop()
-    } else {
-      skipWatch.key = activeKey
-      skipWatch.restart()
-    }
-    runAction(action, false, activeKey)
-  }
-
-  Timer {
-    id: skipWatch
-    property string key: ""
-    interval: 2500
+    if (activePlayer) runAction(action, false, activeKey)
   }
 
   // A click on the cover: the next way to show covers, kept for all sources.
@@ -233,16 +181,6 @@ Item {
     if (activePlayer && activePlayer.loopSupported)
       activePlayer.loopState = Display.nextLoopState(activePlayer.loopState, MprisLoopState.None, MprisLoopState.Playlist, MprisLoopState.Track)
   }
-
-  // Brings the shown source's window forward: MPRIS Raise when the player
-  // can, else raise-player.sh finds its Hyprland window.
-  function raisePlayer() {
-    if (!activePlayer) return
-    if (activePlayer.canRaise) activePlayer.raise()
-    else raiser.run(null, ["sh", scriptPath("raise-player.sh"), String(activePlayer.dbusName || ""), String(activePlayer.trackTitle || ""), sourceHost])
-  }
-
-  readonly property ScriptRunner raiser: ScriptRunner { metrics: root.metrics }
 
   // ── global actions ──────────────────────────────────────────────────────
 

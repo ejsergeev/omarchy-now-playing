@@ -59,8 +59,17 @@ function rewrite(s) {
     activeStreams: (active && byStream[M.playerKey(active)]) || [] }
 }
 
+// 1.0.0 put the longest playing player first; this version puts the newest
+// first, as macOS does. Feeding 1.0.0 negated start times turns one rule into
+// the other, so the rest of its selection can still be compared.
+function reversed(s) {
+  const startedAt = {}
+  for (const key of Object.keys(s.playerStartedAt)) startedAt[key] = -s.playerStartedAt[key]
+  return { ...s, playerStartedAt: startedAt }
+}
+
 function original(s) {
-  const state = { ...s, playbackStreams: [] }
+  const state = { ...reversed(s), playbackStreams: [] }
   const r = V1.selectionPass(state)
   return { active: r.activePlayer, playing: r.playingPlayer, control: r.controlPlayer,
     rows: V1.widgetSourcePlayers(state, V1.orderedSourcePlayers(state)), cycle: V1.orderedCycleSourcePlayers(state),
@@ -90,7 +99,7 @@ test("action routing matches 1.0.0 on 3000 random states", () => {
     const action = actions[i % actions.length]
     const target = i % 4 === 0 ? M.playerKey(s.players[0]) : ""
     // 1.0.0's playerForAction, over its own state.
-    const state = { ...s, playbackStreams: V1.playbackStreams(s.nodes) }
+    const state = { ...reversed(s), playbackStreams: V1.playbackStreams(s.nodes) }
     let expected = V1.playerForKey(state, target)
     if (!expected && (action === "pause" || action === "playPause")) expected = V1.oldestPlayingPlayer(state, true) || V1.oldestPlayingPlayer(state, false)
     if (!expected && M.canHandleAction(r.control, action)) expected = r.control

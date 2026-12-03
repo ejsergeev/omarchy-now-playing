@@ -7,7 +7,7 @@ import "../lib/KeyMap.js" as KeyMap
 // The popup, built the first time it opens and kept after. What it shows
 // comes from the service; it adds the playback position, read once a second
 // while open and playing (MPRIS does not push it), and the keys:
-//   Space / Enter      play / pause (starting pauses other sources)
+//   Space / Enter      play / pause
 //   ← / → (h / l)      previous / next track
 //   ↑ / ↓ (k / j)      player volume
 //   , / .              seek -10 s / +10 s
@@ -119,14 +119,6 @@ PanelKeyCatcher {
         hasPlayer: !!popup.player, muted: popup.service.volume.muted, playing: popup.playing,
         hasTimeline: popup.length > 0, position: popup.position, length: popup.length,
       }))
-      iconSource: popup.service.appIcon.source
-      sourceName: popup.service.sourceName
-      openHint: popup.strings.t("media.open").arg([popup.service.sourceName, popup.service.sourceHost]
-        .filter(function(part) { return part !== "" }).join("  ·  "))
-      onRaiseRequested: {
-        popup.service.raisePlayer()
-        popup.closeRequested()
-      }
     }
 
     PanelSeparator { foreground: popup.theme.foreground }

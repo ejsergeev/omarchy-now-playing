@@ -49,7 +49,7 @@ Qt 6, aarch64, Node 26. CPU is in milliseconds of CPU time per window, so
 | M3 | decoded cover bitmaps | at most 2, box-sized |
 | S1 | processes started at shell startup | at most 1 per shell, not per bar |
 | S2 | processes per track change with local art | at most 1, none for an art URL seen before |
-| S3 | processes per source switch with known icons | 0 |
+| S3 | processes per source switch to a player seen before | 0 |
 | L1 | first popup open (lazy build) | under 30 ms; reopening within a frame |
 | L2 | MPRIS change to updated state | within one event loop turn, except deliberate hold delays |
 | Q1 | unit-test coverage of `lib/*.js` | 100% lines, ≥ 95% branches |
@@ -89,6 +89,10 @@ the same machine with the same tools; raw results in `docs/metrics/`
 | Q4 | i18n problems | 0 | 0 | 0 | met |
 | Q5 | structure | 2 files over 350 lines (largest 1393), 1 function over 40, 3 repeated blocks | 0, 0, 0 (largest file 322 lines) | 0, 0, 0 (largest file 345 lines) | met |
 | Q6 | `omarchy plugin validate` | passes | passes | passes | met |
+
+The app icon in the popup's corner, and the script that drew it, were removed
+after these runs, and the spawns put down to it no longer happen: S1 is left
+with the probe of the cover playing at startup, S3 with nothing from the icon.
 
 P3 and P4 baselines are lower than first recorded (84 and 106 µs): the first
 bench ran code in a separate V8 context, which slowed both versions alike.

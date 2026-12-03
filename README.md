@@ -29,8 +29,8 @@ timeline, transport, per-app volume and every media source on the machine.
   works for browsers too, whose MPRIS volume is ignored. Your system volume is
   left alone.
 - **Every source.** Spotify, cliamp, mpv, VLC, browsers, anything that speaks
-  MPRIS. Rows stay in a fixed order; ▶ on a row plays that source and pauses
-  the rest, so only one thing plays at a time.
+  MPRIS. Rows stay in a fixed order; ▶ on a row plays that source and leaves
+  the rest as they are, as macOS does.
 - **Covers that never blink.** The next cover decodes off screen and fades in
   over the old one. The app icon Chromium serves as "art" between tracks is
   recognised and skipped.
@@ -42,9 +42,6 @@ timeline, transport, per-app volume and every media source on the machine.
   choice applies to every source and is kept across restarts.
 - **An ASCII spectrum when there is no art.** An LED-style analyser fills the
   cover box, shaped by the track's name and dancing while it plays.
-- **Matching app icons.** Every source icon is normalised to the same size and
-  painted in your theme's colour. Click it to jump to the player's window,
-  including the terminal a player such as cliamp runs in.
 - **Keyboard first.** Opens with a key and drives entirely from the keyboard.
 - **Feels like Omarchy.** Built on Omarchy's own `KeyboardPanel` and
   `BarIconButton`, follows the theme live, honours `omarchy toggle animations`,
@@ -83,10 +80,8 @@ Update with `omarchy plugin update io.github.ejsergeev.now-playing`, remove with
 
 Everything ships with Omarchy:
 
-- **ImageMagick** (`magick`) normalises app icons and spots placeholder art.
-  Without it, icons are shown as they are and placeholders get through.
-- **`jq`, `busctl`, `hyprctl`** let a click on the source icon focus the
-  player's window.
+- **ImageMagick** (`magick`) spots placeholder art. Without it,
+  placeholders get through.
 
 ## Usage
 
@@ -110,7 +105,7 @@ o.bind("SUPER + CTRL + code:58", "Now Playing", { panel = "io.github.ejsergeev.n
 
 | Key | Action |
 |---|---|
-| `Space` / `Enter` | play / pause (starting pauses other sources) |
+| `Space` / `Enter` | play / pause |
 | `←` / `→` (`h` / `l`) | previous / next track |
 | `↑` / `↓` (`k` / `j`) | player volume ±5% |
 | `,` / `.` | seek −10 s / +10 s |
@@ -125,10 +120,10 @@ their place on the keyboard on any other layout (Russian, Greek, …), so they
 work without switching layout.
 
 With the mouse: click the cover to switch between the cover, the duotone and
-the spectrum; click the app icon in the corner to bring the player's window
-forward. In the source list, click a row to show that source (playback is
-unchanged); its ▶ plays it and pauses the others; its ❚❚ just pauses it. The
-popup returns to what is playing every time it opens.
+the spectrum. In the source list, each row names the app playing it; click a
+row to show that source (playback is unchanged); its ▶ plays it and its ❚❚
+pauses it, leaving the other sources as they are, so two can play at once, as
+on macOS. The popup returns to what is playing every time it opens.
 
 ## How it works
 
@@ -136,20 +131,19 @@ popup returns to what is playing every time it opens.
 |---|---|
 | `Service.qml` | All state, once per shell: tracks MPRIS players, picks the active and the playing source, holds the shown track, per-app volume, and answers the `media` IPC target used by the media keys. |
 | `BarWidget.qml` | The bar icon on each monitor. Its popup (`components/NowPlayingPopup.qml`) is built the first time it opens. |
-| `components/` | The popup's parts, and the service's helpers: `TrackDisplay` holds metadata through the brief blanks players send between tracks and checks new covers; `SourceWatch` keeps a source in the list through such a blank; `AppIcon` and `ScriptRunner` run the scripts, cached; `Preferences` keeps the cover style. |
+| `components/` | The popup's parts, and the service's helpers: `TrackDisplay` holds metadata through the brief blanks players send between tracks and checks new covers; `SourceWatch` keeps a source in the list through such a blank; `ScriptRunner` runs the scripts; `Preferences` keeps the cover style. |
 | `lib/` | The logic, as plain JavaScript with no QML in it: which player to show and act on, streams, the hold rules, cover styles, the spectrum, the keys. Tested in Node. |
 | `scripts/probe-art.sh` | Measures how close new local art is to the player's own icon; a near match is Chromium's placeholder, not a cover. |
-| `scripts/app-icon.sh` | Turns any app icon into a single-colour glyph of a fixed size: brightness becomes opacity, the result is trimmed and centred. Cached in `~/.cache/omarchy-now-playing`. |
-| `scripts/raise-player.sh` | Finds and focuses the player's Hyprland window when the player cannot raise itself over MPRIS. |
 | `shaders/` | The duotone shader, with its compiled `.qsb` (rebuilt by `tools/build-shaders.sh`). |
 | `i18n/` | One catalog per Omarchy language. |
 
 Volume goes to the player's PipeWire stream rather than MPRIS, because browsers
 report an MPRIS volume they never apply.
 
-The plugin keeps two things on disk: the chosen cover style in
-`~/.local/state/omarchy-now-playing/preferences.json`, and the normalised app
-icons in `~/.cache/omarchy-now-playing`.
+The plugin keeps one thing on disk: the chosen cover style in
+`~/.local/state/omarchy-now-playing/preferences.json`. Version 1.1.0 also
+cached app icons in `${XDG_CACHE_HOME:-~/.cache}/omarchy-now-playing/icons`;
+nothing reads them any more, and the folder can be deleted.
 
 ## Translations
 

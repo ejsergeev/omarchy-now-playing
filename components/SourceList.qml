@@ -7,8 +7,8 @@ import "../lib/MediaModel.js" as MediaModel
 
 // Every source with a track, in a fixed order, so a row never moves under the
 // pointer; ▶/❚❚ and the highlight show the state instead. A click on a row
-// shows that source, playback unchanged. Its ▶ plays it and pauses the
-// others; its ❚❚ just pauses it.
+// shows that source, playback unchanged. Its ▶ plays it, its ❚❚ pauses it;
+// the other sources are left as they are.
 Column {
   id: list
 
@@ -33,7 +33,7 @@ Column {
       readonly property string key: MediaModel.playerKey(modelData)
       readonly property bool selected: key === list.activeKey
       readonly property bool playing: !!modelData.isPlaying
-      readonly property string appName: modelData.identity || MediaModel.playerAppLabel(modelData) || ""
+      readonly property string appName: MediaModel.appName(modelData)
       readonly property var heldTrack: list.held[key] || null
       readonly property string title: modelData.trackTitle || (heldTrack ? heldTrack.title : "")
       readonly property string artist: modelData.trackArtist || (heldTrack ? heldTrack.artist : "")
@@ -97,7 +97,8 @@ Column {
             theme: list.theme
             width: parent.width
             dim: 1.5
-            text: [row.artist, row.appName].filter(function(part) { return !!part }).join("  ·  ")
+            // The app is named here, unless the line above already names it.
+            text: [row.artist, row.title ? row.appName : ""].filter(function(part) { return !!part }).join("  ·  ")
             font.pixelSize: list.theme.caption
             visible: text !== ""
           }

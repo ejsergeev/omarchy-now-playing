@@ -168,12 +168,14 @@ test("indexByKey skips players without a key", () => {
   assert.deepEqual(Object.keys(index), [M.playerKey(a)])
 })
 
-test("sourceHost is the site of a browser player's xesam:url", () => {
-  assert.equal(M.sourceHost(player({ metadata: { "xesam:url": "https://www.youtube.com/watch?v=x" } })), "youtube.com")
-  assert.equal(M.sourceHost(player({ metadata: { "xesam:url": "http://music.example.org:8080/a" } })), "music.example.org")
-  assert.equal(M.sourceHost(player({ metadata: { "xesam:url": "file:///music/a.flac" } })), "")
-  assert.equal(M.sourceHost(player()), "")
-  assert.equal(M.sourceHost(null), "")
+test("appName: the identity as given, else the label's last part, capitalised", () => {
+  assert.equal(M.appName(player({ identity: "mpv" })), "mpv")
+  assert.equal(M.appName(player({ identity: "", desktopEntry: "io.bassi.Amberol" })), "Amberol")
+  assert.equal(M.appName(player({ identity: "", dbusName: "org.mpris.MediaPlayer2.vlc.instance7" })), "Vlc")
+  assert.equal(M.appName(player({ identity: "", dbusName: "org.mpris.MediaPlayer2.YouTubeMusic.instance_1_2" })), "YouTubeMusic")
+  assert.equal(M.appName(player({ identity: "", desktopEntry: "", dbusName: "org.mpris.MediaPlayer2.io.bassi.Amberol" })), "Amberol")
+  assert.equal(M.appName(player({ identity: "", desktopEntry: "", dbusName: "" })), "")
+  assert.equal(M.appName(null), "")
 })
 
 test("iconNames: desktop icon, entry, bus name, identity, without repeats", () => {
@@ -185,7 +187,7 @@ test("iconNames: desktop icon, entry, bus name, identity, without repeats", () =
   assert.deepEqual([...M.iconNames(null, "")], [])
 })
 
-test("playOrder numbers players as they start and keeps the numbers while they play", () => {
+test("playOrder numbers players as they start; playing again makes one the newest", () => {
   const a = player({ dbusName: "a", isPlaying: true }), b = player({ dbusName: "b", isPlaying: true }), c = player({ dbusName: "c" })
   const first = M.playOrder([a, b, c, player({ dbusName: "", identity: "", desktopEntry: "" })], {}, 0)
   assert.deepEqual({ ...first.order }, { a: 1, b: 2 })
@@ -195,14 +197,16 @@ test("playOrder numbers players as they start and keeps the numbers while they p
   c.isPlaying = true
   const second = M.playOrder([a, b, c], first.order, first.serial)
   assert.deepEqual({ ...second.order }, { a: 1, c: 3 })
+  b.isPlaying = true
+  assert.deepEqual({ ...M.playOrder([a, b, c], second.order, second.serial).order }, { a: 1, b: 4, c: 3 })
 })
 
-test("playingPlayer: longest playing, with a stream first, real before proxy", () => {
+test("playingPlayer: the newest playing, with a stream first, real before proxy", () => {
   const a = player({ dbusName: "a", isPlaying: true }), b = player({ dbusName: "b", isPlaying: true })
   const px = proxy({ isPlaying: true })
-  const order = { a: 2, b: 1, "org.mpris.MediaPlayer2.playerctld": 0 }
-  assert.equal(M.playingPlayer([a, b, px], order, {}), b)
-  assert.equal(M.playingPlayer([a, b, px], order, { a: [1] }), a)
+  const order = { a: 2, b: 1, "org.mpris.MediaPlayer2.playerctld": 3 }
+  assert.equal(M.playingPlayer([a, b, px], order, {}), a)
+  assert.equal(M.playingPlayer([a, b, px], order, { b: [1] }), b)
   assert.equal(M.playingPlayer([px], order, {}), px)
   assert.equal(M.playingPlayer([px, a], order, { "org.mpris.MediaPlayer2.playerctld": [1] }), px)
   assert.equal(M.playingPlayer([player({ dbusName: "x" }), null], {}, {}), null)
@@ -275,8 +279,8 @@ test("actionPlayer: target, playing for pause, control, active, then any that ca
   const pxy = proxy({ trackTitle: "X", isPlaying: true, canGoNext: true })
   const all = [quiet, pxy, loud2, loud1]
   const t = { players: all, byKey: {}, playing: null, control: { ...stuck }, active: { ...stuck }, order: { l1: 1, l2: 2 } }
-  assert.equal(M.actionPlayer(t, "next", ""), loud1)
-  assert.equal(M.actionPlayer({ ...t, order: { l1: 2, l2: 1 } }, "next", ""), loud2)
+  assert.equal(M.actionPlayer(t, "next", ""), loud2)   // the newest first
+  assert.equal(M.actionPlayer({ ...t, order: { l1: 2, l2: 1 } }, "next", ""), loud1)
   assert.equal(M.actionPlayer({ ...t, order: {} }, "next", ""), loud1)   // same order: by label
   assert.equal(M.actionPlayer({ ...t, players: [quiet, pxy] }, "next", ""), pxy)   // playing first
   assert.equal(M.actionPlayer({ ...t, players: [proxy({ trackTitle: "A" }), quiet] }, "next", ""), quiet)   // then real before proxy

@@ -34,10 +34,7 @@ test("albumText drops placeholder albums", () => {
   for (const none of ["-", " – ", "_", ".", "·", "", undefined]) assert.equal(D.albumText(none), "")
 })
 
-test("capitalize, volumeGlyph, nextLoopState", () => {
-  assert.equal(D.capitalize("chromium"), "Chromium")
-  assert.equal(D.capitalize(""), "")
-  assert.equal(D.capitalize(null), "")
+test("volumeGlyph, nextLoopState", () => {
   assert.equal(D.volumeGlyph(0.5, true), "")
   assert.equal(D.volumeGlyph(0, false), "")
   assert.equal(D.volumeGlyph(0.2, false), "")
@@ -48,8 +45,7 @@ test("capitalize, volumeGlyph, nextLoopState", () => {
   assert.equal(D.nextLoopState(1, 0, 2, 1), 0)
 })
 
-test("imColor writes rgba() and localPath reads file URLs", () => {
-  assert.equal(D.imColor({ r: 1, g: 0.5, b: 0, a: 0.25 }), "rgba(255,128,0,0.250)")
+test("localPath reads file URLs", () => {
   assert.equal(D.localPath("file:///tmp/a%20b.png"), "/tmp/a b.png")
   assert.equal(D.localPath("file://localhost/x"), "/x")
   assert.equal(D.localPath("https://x/y.png"), "")
