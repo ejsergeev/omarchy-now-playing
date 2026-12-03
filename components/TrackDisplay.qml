@@ -29,6 +29,9 @@ QtObject {
   // The shown cover failed to load and is worth another try.
   signal reloadArt(string url)
 
+  // The last skip sent from here: { key, at } (Service.lastSkip).
+  property var lastSkip: null
+
   // Set just before the user picks a player: it shows without a hold.
   property bool explicit: false
 
@@ -74,7 +77,8 @@ QtObject {
       blankHold.stop()
       apply()
     } else {
-      blankHold.interval = TrackHold.blankHoldMs(player.playbackState === MprisPlaybackState.Stopped)
+      blankHold.interval = TrackHold.blankHoldMs(player.playbackState === MprisPlaybackState.Stopped,
+        TrackHold.sinceSkip(lastSkip, playerKey, Date.now()))
       blankHold.restart()
     }
   }

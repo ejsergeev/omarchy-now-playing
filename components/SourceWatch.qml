@@ -11,6 +11,7 @@ QtObject {
   id: watch
 
   required property var modelData
+  property var lastSkip: null   // { key, at }: the last skip sent from here
 
   signal held(string key, var track)   // a gap began: { title, artist }
   signal released(string key)          // the track is back, or the gap lasted
@@ -36,7 +37,8 @@ QtObject {
 
   function hold() {
     if (!lastTrack) return
-    gap.interval = TrackHold.blankHoldMs(modelData.playbackState === MprisPlaybackState.Stopped)
+    gap.interval = TrackHold.blankHoldMs(modelData.playbackState === MprisPlaybackState.Stopped,
+      TrackHold.sinceSkip(lastSkip, key, Date.now()))
     gap.restart()
     held(key, lastTrack)
   }

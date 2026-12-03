@@ -41,6 +41,11 @@ Item {
   property string pinnedPlayerKey: ""
   // The source that played last, for the bar and the keys when nothing plays.
   property string lastPlayingKey: ""
+  // The last previous sent from here: { key, real, at }; real: the player
+  // behind playerctld when it went through the proxy, else key. A Stopped
+  // blank soon after is that previous restarting the track, not a closed
+  // tab (lib/TrackHold.js).
+  property var lastSkip: ({ key: "", at: 0 })
   property var playOrder: ({})     // key -> serial (MediaModel.playOrder)
   property int playSerial: 0
 
@@ -71,11 +76,14 @@ Item {
     if (pinnedPlayerKey && !next.alive[pinnedPlayerKey]) pinnedPlayerKey = ""
     playSerial = next.serial
     playOrder = next.order
+    for (var key in clockStates)
+      if (!next.alive[key]) delete clockStates[key]
   }
 
   Instantiator {
     model: root.players
     delegate: SourceWatch {
+      lastSkip: root.lastSkip
       onPlayingChanged: root.syncPlayOrder()
       onHeld: function(key, track) { root.holdSource(key, track) }
       onReleased: function(key) { root.releaseSource(key) }
@@ -99,9 +107,38 @@ Item {
 
   readonly property var iconNames: MediaModel.iconNames(activePlayer, desktopIcon(activePlayer))
 
+  // Every player's position (components/PositionClock.qml), by key; the
+  // shown source's is the popup's.
+  property var clocks: ({})
+  readonly property PositionClock positionClock: clocks[activeKey] || null
+  // Their states, kept while the player lives (pruned in syncPlayOrder).
+  readonly property var clockStates: ({})
+
+  Instantiator {
+    model: root.players
+    delegate: PositionClock {
+      required property var modelData
+      player: modelData
+      store: root.clockStates
+    }
+    onObjectAdded: function(index, clock) { root.setClock(clock as PositionClock, true) }
+    onObjectRemoved: function(index, clock) { root.setClock(clock as PositionClock, false) }
+  }
+
+  function setClock(clock, alive) {
+    if (!clock) return
+    if (!alive) clock.retire()
+    if (alive && !clock.key) return
+    var next = Object.assign({}, clocks)
+    if (alive) next[clock.key] = clock
+    else for (var key in next) if (next[key] === clock) delete next[key]
+    clocks = next
+  }
+
   readonly property TrackDisplay display: TrackDisplay {
     player: root.activePlayer
     playersByKey: root.playersByKey
+    lastSkip: root.lastSkip
     iconNames: root.iconNames
     probeScript: root.scriptPath("probe-art.sh")
     metrics: root.metrics
@@ -191,10 +228,19 @@ Item {
     var key = MediaModel.playerKey(player)
     var feedback = Actions.actionFeedback(action, player)
     var before = MediaModel.trackSignature(player)
+    var tags = MediaModel.hasShownTrack(player) ? MediaModel.trackTags(player) : ""
     var handled = Actions.performAction(player, action)
     // An action on another source (a row, the bar button) doesn't move the
     // popup off a source the user picked.
     if (handled && key && (!pinnedPlayerKey || pinnedPlayerKey === key)) preferredPlayerKey = key
+    if (handled && action === "previous") {
+      // Through playerctld: the player behind it restarts, and the proxy
+      // shows it. Both are followed.
+      var real = MediaModel.playerKey(MediaModel.realPlayer(players, player))
+      lastSkip = { key: key, real: real, at: Date.now() }
+      if (clocks[key]) clocks[key].previous(tags)
+      if (real !== key && clocks[real]) clocks[real].previous(tags)
+    }
     if (showFeedback && handled && (action === "next" || action === "previous"))
       osd.showAfterTrackChange(strings.t(feedback.label), feedback.icon, player, before)
     else if (showFeedback)

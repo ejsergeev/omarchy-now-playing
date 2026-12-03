@@ -178,6 +178,13 @@ test("appName: the identity as given, else the label's last part, capitalised", 
   assert.equal(M.appName(null), "")
 })
 
+test("trackTags leave the cover out", () => {
+  const a = player({ trackTitle: "T", trackArtist: "A", trackArtUrl: "file:///tmp/1" })
+  assert.equal(M.trackTags(a), M.trackTags({ ...a, trackArtUrl: "file:///tmp/2" }))
+  assert.notEqual(M.trackTags(a), M.trackTags({ ...a, trackTitle: "U" }))
+  assert.equal(M.trackTags(null), "")
+})
+
 test("iconNames: desktop icon, entry, bus name, identity, without repeats", () => {
   const spotify = player({ dbusName: "org.mpris.MediaPlayer2.spotify", desktopEntry: "spotify", identity: "Spotify" })
   assert.deepEqual([...M.iconNames(spotify, "spotify-client")], ["spotify-client", "spotify"])
@@ -317,4 +324,18 @@ test("performAction uses what the player allows, toggling as a fallback", () => 
 test("stream label keys stay right past the memo's bound", () => {
   for (let i = 0; i < 1200; i++) assert.equal(M.streamLabelKey(`PipeWire ALSA [App ${i}]`), `app${i}`)
   assert.equal(M.streamLabelKey("pipewire alsa [alsa playback [x]]"), "x")
+})
+
+test("realPlayer finds the player behind playerctld by its track", () => {
+  const a = { dbusName: "org.mpris.MediaPlayer2.chromium.instance1", trackTitle: "T", trackArtist: "A" }
+  const b = { dbusName: "org.mpris.MediaPlayer2.cliamp", trackTitle: "U", trackArtist: "B" }
+  const proxy = { dbusName: "org.mpris.MediaPlayer2.playerctld", trackTitle: "T", trackArtist: "A" }
+  const lost = { ...proxy, trackTitle: "V" }
+  assert.equal(M.realPlayer([proxy, b, a], proxy), a)
+  assert.equal(M.realPlayer([proxy, b, a], lost), lost)
+  assert.equal(M.realPlayer([proxy, b, a], b), b)
+  const twin = { ...a, dbusName: "org.mpris.MediaPlayer2.chromium.instance2", isPlaying: true }
+  assert.equal(M.realPlayer([proxy, a, twin], proxy), twin)
+  const empty = { dbusName: "org.mpris.MediaPlayer2.playerctld" }
+  assert.equal(M.realPlayer([a], empty), empty)
 })

@@ -3,6 +3,7 @@ import qs.Commons
 import qs.Ui
 import "../lib/Display.js" as Display
 import "../lib/KeyMap.js" as KeyMap
+import "../lib/MediaModel.js" as MediaModel
 
 // The popup, built the first time it opens and kept after. What it shows
 // comes from the service; it adds the playback position, read once a second
@@ -24,9 +25,14 @@ PanelKeyCatcher {
   readonly property Theme theme: Theme { bar: popup.bar }
   readonly property var strings: service.strings
   readonly property var player: service.activePlayer
+  readonly property var clock: service.positionClock   // the shown source's position
   readonly property bool playing: !!player && player.isPlaying
-  readonly property real length: player && player.lengthSupported && player.length > 0 ? player.length : 0
-  readonly property bool canSeek: length > 0 && player.canSeek && player.positionSupported
+  readonly property real liveLength: player && player.lengthSupported && player.length > 0 ? player.length : 0
+  // Between tracks a player reports no length for a moment, while the track
+  // shown is held: the timeline keeps it meanwhile.
+  property real length: 0
+  // Not while the length is the held track's.
+  readonly property bool canSeek: length > 0 && !holding && !!player && player.canSeek && player.positionSupported
   property real position: 0
 
   readonly property int positionPollMs: 1000
@@ -35,17 +41,46 @@ PanelKeyCatcher {
 
   implicitHeight: column.implicitHeight
 
-  onPlayerChanged: syncPosition()
+  readonly property bool liveShown: MediaModel.hasShownTrack(player)
+  readonly property bool holding: service.display.hasMedia && !liveShown
+  // Decided at the end of the turn, when the player's metadata is all in.
+  onLiveLengthChanged: Qt.callLater(updateLength)
+  onHoldingChanged: Qt.callLater(updateLength)
+  Component.onCompleted: {
+    lengthKey = MediaModel.playerKey(player)
+    length = liveLength
+  }
+
+  // The live length, except while the shown track is held through a blank.
+  function updateLength() {
+    if (liveLength > 0 || !holding) length = liveLength
+  }
+
+  // Another source starts from its own length; the same one, told again,
+  // keeps a held length.
+  property string lengthKey: ""
+  onPlayerChanged: {
+    var key = MediaModel.playerKey(player)
+    if (key !== lengthKey) {
+      lengthKey = key
+      length = player && player.lengthSupported && player.length > 0 ? player.length : 0
+    } else {
+      Qt.callLater(updateLength)
+    }
+    syncPosition()
+  }
   onOpenChanged: syncPosition()
+  onClockChanged: syncPosition()
 
   function syncPosition() {
     if (!player || timeline.dragging) return
-    position = player.positionSupported ? player.position : 0
+    position = clock ? clock.position() : 0
   }
 
   function seekTo(seconds) {
-    if (!canSeek) return
+    if (!canSeek) return syncPosition()   // undo a drag that cannot land
     position = Math.max(0, Math.min(length - 1, seconds))
+    if (clock) clock.seek(position)
     player.position = position
   }
 
@@ -98,11 +133,9 @@ PanelKeyCatcher {
   }
 
   Connections {
-    target: popup.player
+    target: popup.clock
     ignoreUnknownSignals: true
-    function onPostTrackChanged() { popup.syncPosition() }
-    function onSeeked() { popup.syncPosition() }
-    function onIsPlayingChanged() { popup.syncPosition() }
+    function onChanged() { popup.syncPosition() }
   }
 
   Column {
