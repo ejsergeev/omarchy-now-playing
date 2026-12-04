@@ -59,8 +59,12 @@ Item {
   })
   readonly property string activeKey: MediaModel.playerKey(activePlayer)
   // What the bar button and the global keys act on: what plays, else what
-  // played last, never a source only looked at in the popup.
-  readonly property var controlPlayer: playingPlayer || playersByKey[lastPlayingKey] || activePlayer
+  // played last while it can still play (a browser tab left Stopped with
+  // no track cannot), never a source only looked at in the popup.
+  readonly property var lastPlayer: playersByKey[lastPlayingKey] || null
+  readonly property var controlPlayer: playingPlayer
+    || (Actions.canHandleAction(lastPlayer, "play") ? lastPlayer : null)
+    || activePlayer
   // The popup's source list, in a fixed order. Sources between tracks keep
   // their row under the track they showed last: key -> { title, artist }.
   property var heldSources: ({})

@@ -1,5 +1,5 @@
 import QtQuick
-import qs.Commons
+import qs.Commons as Commons
 
 // The host's look for the popup: the bar's colour and font, and the shell's
 // type scale. The host hands these over as untyped objects (the bar API,
@@ -7,11 +7,11 @@ import qs.Commons
 // typed properties.
 QtObject {
   required property var bar
-  readonly property var scale: Style.font
+  readonly property var scale: Commons.Style.font
 
   readonly property color foreground: bar.foreground
   readonly property color background: bar.background
-  readonly property color accent: Color.accent
+  readonly property color accent: Commons.Color.accent   // qualified: Qt 6.12 has its own Color
   readonly property string fontFamily: bar.fontFamily
   readonly property real display: scale.display
   readonly property real title: scale.title
