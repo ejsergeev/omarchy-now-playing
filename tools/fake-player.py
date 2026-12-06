@@ -2,13 +2,16 @@
 """A silent MPRIS player for repeatable measurements.
 
 Usage: fake-player.py [--name NAME] [--art always|never|alternate] [--tracks N]
-                      [--paused] [--skip-gap MS]
+                      [--paused] [--skip-gap MS] [--art-base URL]
 
 Owns org.mpris.MediaPlayer2.<NAME> on the session bus and plays a list of
 synthetic tracks without making a sound. Next/Previous change the track at
 once, so the bench scenarios can drive track changes without touching the
 user's real players. Art, when a track has it, is a small PNG generated with
 ImageMagick into $XDG_RUNTIME_DIR, so the plugin probes it like a browser's.
+With --art-base, the art URL is that base followed by the file's name instead,
+for a server that serves the folder (python3 -m http.server -d DIR), so the
+plugin downloads it like a streaming app's.
 With --skip-gap, a skip first reports Stopped with no metadata for that long,
 as YouTube Music in Chromium does. Stop ends the session the way closing a
 browser tab does: Stopped, with no metadata, for good.
@@ -74,6 +77,7 @@ class FakePlayer:
     def __init__(self, args):
         self.name = args.name
         self.art_mode = args.art
+        self.art_base = args.art_base
         self.count = args.tracks
         self.skip_gap_ms = args.skip_gap
         self.blank = False
@@ -95,7 +99,7 @@ class FakePlayer:
         if not os.path.exists(path):
             hue = (i * 47) % 360
             subprocess.run(["magick", "-size", "256x256", f"xc:hsl({hue},60%,45%)", path], check=False)
-        return "file://" + path
+        return (self.art_base + os.path.basename(path)) if self.art_base else "file://" + path
 
     def metadata(self):
         if self.blank:
@@ -225,6 +229,7 @@ def main():
     parser.add_argument("--tracks", type=int, default=50)
     parser.add_argument("--paused", action="store_true")
     parser.add_argument("--skip-gap", type=int, default=0, metavar="MS")
+    parser.add_argument("--art-base", default="", metavar="URL")
     FakePlayer(parser.parse_args()).run()
 
 

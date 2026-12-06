@@ -80,7 +80,7 @@ Item {
     if (pinnedPlayerKey && !next.alive[pinnedPlayerKey]) pinnedPlayerKey = ""
     playSerial = next.serial
     playOrder = next.order
-    for (var key in clockStates)
+    for (const key in clockStates)
       if (!next.alive[key]) delete clockStates[key]
   }
 
@@ -135,7 +135,7 @@ Item {
     if (alive && !clock.key) return
     var next = Object.assign({}, clocks)
     if (alive) next[clock.key] = clock
-    else for (var key in next) if (next[key] === clock) delete next[key]
+    else for (const key in next) if (next[key] === clock) delete next[key]
     clocks = next
   }
 
@@ -145,7 +145,18 @@ Item {
     lastSkip: root.lastSkip
     iconNames: root.iconNames
     probeScript: root.scriptPath("probe-art.sh")
+    fetchScript: root.scriptPath("fetch-art.sh")
+    artDir: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/omarchy-now-playing/art"
+    fetchAllowed: root.openPopups > 0
     metrics: root.metrics
+  }
+
+  // Popups open now, on any monitor: remote covers download only while one
+  // is open.
+  property int openPopups: 0
+
+  function popupShown(shown) {
+    openPopups = Math.max(0, openPopups + (shown ? 1 : -1))
   }
 
   function desktopIcon(player) {
@@ -240,7 +251,7 @@ Item {
     if (handled && action === "previous") {
       // Through playerctld: the player behind it restarts, and the proxy
       // shows it. Both are followed.
-      var real = MediaModel.playerKey(MediaModel.realPlayer(players, player))
+      const real = MediaModel.playerKey(MediaModel.realPlayer(players, player))
       lastSkip = { key: key, real: real, at: Date.now() }
       if (clocks[key]) clocks[key].previous(tags)
       if (real !== key && clocks[real]) clocks[real].previous(tags)

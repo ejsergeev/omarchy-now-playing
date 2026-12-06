@@ -9,7 +9,9 @@ import "../lib/TrackHold.js" as TrackHold
 // compared with the player's app icon first (scripts/probe-art.sh): Chromium
 // fills the gap between tracks with its icon as "art", and that is dropped so
 // the previous cover stays until the real one arrives. Anything uncertain
-// (remote art, no icon, a failed probe) is shown.
+// (no icon, a failed probe) is shown. Remote art is downloaded within limits
+// by scripts/fetch-art.sh, only while a popup is open, and shown from the
+// file: Qt itself never loads a cover from the network.
 QtObject {
   id: display
 
@@ -17,6 +19,9 @@ QtObject {
   required property var playersByKey
   required property var iconNames         // the player's icon names, for the probe
   required property string probeScript
+  required property string fetchScript
+  required property string artDir          // where downloaded covers go
+  property bool fetchAllowed: false        // a popup is open
   property Metrics metrics: null
 
   // What is shown.
@@ -24,7 +29,7 @@ QtObject {
   property string title: ""
   property string artist: ""
   property string album: ""
-  property string artUrl: ""
+  property string artUrl: ""          // the file shown: the player's, or a download of it
 
   // The shown cover failed to load and is worth another try.
   signal reloadArt(string url)
@@ -37,12 +42,15 @@ QtObject {
 
   property string shownKey: ""        // player whose metadata is shown
   property string artPlayerKey: ""    // player the shown cover came from
+  property string artOrigin: ""       // the player's URL for the shown cover
   property string trackId: ""
   property string rejectedArtUrl: ""  // a placeholder served instead of art
   property var artFailures: ({})      // url -> failed loads, this track
   property var verdicts: ({})         // probe key -> is art
   property int verdictCount: 0
   property string probing: ""         // probe key in flight
+  property string fetching: ""        // remote cover in flight
+  property string deferredArt: ""     // remote cover to fetch once a popup opens
   property string retryUrl: ""        // cover to load again
 
   readonly property int maxVerdicts: 256
@@ -57,6 +65,7 @@ QtObject {
   onSignatureChanged: Qt.callLater(refresh)
   onPlayerChanged: Qt.callLater(refresh)
   onPlayersByKeyChanged: Qt.callLater(refresh)
+  onFetchAllowedChanged: if (fetchAllowed && deferredArt !== "" && deferredArt === liveArtUrl) fetch(deferredArt)
   Component.onCompleted: apply()
 
   function refresh() {
@@ -97,18 +106,23 @@ QtObject {
     album = player ? player.trackAlbum || "" : ""
     hasMedia = liveMedia
 
-    var action = TrackHold.artAction({ liveArtUrl: liveArtUrl, artUrl: artUrl, rejectedArtUrl: rejectedArtUrl, liveMedia: liveMedia })
+    var action = TrackHold.artAction({ liveArtUrl: liveArtUrl, artUrl: artOrigin, rejectedArtUrl: rejectedArtUrl, liveMedia: liveMedia })
     if (action === "probe") probe(liveArtUrl)
     else if (action === "clear") clearArt()
     else if (action === "clearLater") artClear.restart()
   }
 
   function probe(url) {
-    var path = iconNames.length ? Display.localPath(url) : ""
-    if (path === "") {
-      accept(url, true)
+    var source = Display.artSource(url)
+    if (source === "remote") {
+      fetch(url)
       return
     }
+    if (source === "" || !iconNames.length) {
+      accept(url, source !== "")   // only files and HTTP(S) are shown
+      return
+    }
+    var path = Display.localPath(url)
     var key = TrackHold.probeKey(url, trackId)
     if (key in verdicts) {
       if (metrics) metrics.count("probeCacheHits")
@@ -117,6 +131,20 @@ QtObject {
       probing = key
       runner.run({ url: url, key: key }, ["sh", probeScript, path].concat(iconNames))
     }
+  }
+
+  // While no popup is open nothing downloads: the old cover goes, and the
+  // new one is fetched when one opens.
+  function fetch(url) {
+    if (!fetchAllowed) {
+      deferredArt = url
+      clearArt()
+      return
+    }
+    deferredArt = ""
+    if (url === fetching) return
+    fetching = url
+    fetcher.run({ url: url }, ["sh", fetchScript, url, artDir])
   }
 
   function remember(key, isArt) {
@@ -128,12 +156,14 @@ QtObject {
     verdictCount++
   }
 
-  function accept(url, isArt) {
+  // shown: the file to show for url, if not url itself.
+  function accept(url, isArt, shown) {
     if (url !== liveArtUrl) return   // superseded while probing
     if (isArt) {
       artClear.stop()
       rejectedArtUrl = ""
-      artUrl = url
+      artUrl = shown || url
+      artOrigin = url
       artPlayerKey = playerKey
     } else {
       rejectedArtUrl = url
@@ -144,6 +174,7 @@ QtObject {
   function clearArt() {
     artClear.stop()
     artUrl = ""
+    artOrigin = ""
   }
 
   // The view could not load the shown cover: retry, then give up on it for
@@ -156,8 +187,9 @@ QtObject {
       retryUrl = url
       artRetry.restart()
     } else {
-      rejectedArtUrl = url
+      rejectedArtUrl = artOrigin
       artUrl = ""
+      artOrigin = ""
     }
   }
 
@@ -171,6 +203,15 @@ QtObject {
       if (ok) display.remember(tag.key, isArt)
       if (display.probing === tag.key) display.probing = ""
       display.accept(tag.url, isArt)
+    }
+  }
+
+  readonly property ScriptRunner fetcher: ScriptRunner {
+    timeout: TrackHold.FETCH_TIMEOUT_MS
+    metrics: display.metrics
+    onFinished: function(tag, ok, output) {
+      if (display.fetching === tag.url) display.fetching = ""
+      display.accept(tag.url, ok && output !== "", "file://" + encodeURI(output))
     }
   }
 
@@ -195,6 +236,6 @@ QtObject {
 
   readonly property Timer artRetry: Timer {
     interval: TrackHold.ART_RETRY_MS
-    onTriggered: if (display.retryUrl === display.artUrl && display.retryUrl === display.liveArtUrl) display.reloadArt(display.retryUrl)
+    onTriggered: if (display.retryUrl === display.artUrl && display.artOrigin === display.liveArtUrl) display.reloadArt(display.retryUrl)
   }
 }

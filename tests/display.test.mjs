@@ -51,3 +51,13 @@ test("localPath reads file URLs", () => {
   assert.equal(D.localPath("https://x/y.png"), "")
   assert.equal(D.localPath("file:///bad%E0%A4%A"), "")
 })
+
+test("artSource sorts art URLs", () => {
+  assert.equal(D.artSource("file:///tmp/a.png"), "local")
+  assert.equal(D.artSource("https://i.ytimg.com/vi/x/hq.jpg"), "remote")
+  assert.equal(D.artSource("HTTP://host/a.png"), "remote")
+  assert.equal(D.artSource("http://"), "")
+  assert.equal(D.artSource("data:image/png;base64,AAAA"), "")
+  assert.equal(D.artSource("qrc:/x.png"), "")
+  assert.equal(D.artSource(""), "")
+})

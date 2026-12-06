@@ -18,8 +18,8 @@ QtObject {
   function set(value) {
     var v = Math.max(0, Math.min(1, value))
     if (stream) {
-      for (var i = 0; i < streams.length; i++) {
-        var audio = streams[i].audio
+      for (let i = 0; i < streams.length; i++) {
+        const audio = streams[i].audio
         if (audio.muted && v > 0) audio.muted = false
         audio.volume = v
       }
@@ -31,6 +31,6 @@ QtObject {
   function toggleMute() {
     if (!stream) return
     var mute = !stream.audio.muted
-    for (var i = 0; i < streams.length; i++) streams[i].audio.muted = mute
+    for (let i = 0; i < streams.length; i++) streams[i].audio.muted = mute
   }
 }

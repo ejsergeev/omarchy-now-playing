@@ -36,7 +36,9 @@ BarWidget {
     if (popupOpen) openedAt = Date.now()
     // Closed: the next opening shows what is playing, not the last pick.
     else if (service) service.clearPin()
+    if (service) service.popupShown(popupOpen)
   }
+  Component.onDestruction: if (popupOpen && service) service.popupShown(false)
 
   // The bar acts on what plays, else what played last, so a second right
   // click resumes what the first one paused.

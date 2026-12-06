@@ -28,7 +28,7 @@ QtObject {
     if (opaque.indexOf(object) !== -1) return 1
     var total = 1
     var data = object.data || []
-    for (var i = 0; i < data.length; i++) total += objectCount(data[i], opaque)
+    for (let i = 0; i < data.length; i++) total += objectCount(data[i], opaque)
     return total
   }
 
@@ -36,8 +36,8 @@ QtObject {
   function report(live) {
     counting = true
     var out = {}
-    for (var name in counters) out[name] = counters[name]
-    for (var key in live) out[key] = live[key]
+    for (const name in counters) out[name] = counters[name]
+    for (const key in live) out[key] = live[key]
     return JSON.stringify(out)
   }
 }

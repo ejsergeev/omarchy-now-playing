@@ -82,6 +82,8 @@ Everything ships with Omarchy:
 
 - **ImageMagick** (`magick`) spots placeholder art. Without it,
   placeholders get through.
+- **curl** downloads covers that players give as web addresses. Without it,
+  those tracks show the spectrum.
 
 ## Usage
 
@@ -133,7 +135,8 @@ on macOS. The popup returns to what is playing every time it opens.
 | `BarWidget.qml` | The bar icon on each monitor. Its popup (`components/NowPlayingPopup.qml`) is built the first time it opens. |
 | `components/` | The popup's parts, and the service's helpers: `TrackDisplay` holds metadata through the brief blanks players send between tracks and checks new covers; `SourceWatch` keeps a source in the list through such a blank; `ScriptRunner` runs the scripts; `Preferences` keeps the cover style. |
 | `lib/` | The logic, as plain JavaScript with no QML in it: which player to show and act on, streams, the hold rules, cover styles, the spectrum, the keys. Tested in Node. |
-| `scripts/probe-art.sh` | Measures how close new local art is to the player's own icon; a near match is Chromium's placeholder, not a cover. |
+| `scripts/probe-art.sh` | Measures how close new local art is to the player's own icon; a near match is Chromium's placeholder, not a cover. It hands ImageMagick only PNG, JPEG, WebP and GIF files up to 20 MiB, with memory, size and time limits. |
+| `scripts/fetch-art.sh` | Downloads a cover that a player gives as a web address, only while the popup is open: HTTP(S) only, redirects included, an image of at most 10 MiB, within 8 seconds. The popup shows the downloaded file; Qt never loads a cover from the network. |
 | `shaders/` | The duotone shader, with its compiled `.qsb` (rebuilt by `tools/build-shaders.sh`). |
 | `i18n/` | One catalog per Omarchy language. |
 
@@ -141,9 +144,11 @@ Volume goes to the player's PipeWire stream rather than MPRIS, because browsers
 report an MPRIS volume they never apply.
 
 The plugin keeps one thing on disk: the chosen cover style in
-`~/.local/state/omarchy-now-playing/preferences.json`. Version 1.1.0 also
-cached app icons in `${XDG_CACHE_HOME:-~/.cache}/omarchy-now-playing/icons`;
-nothing reads them any more, and the folder can be deleted.
+`~/.local/state/omarchy-now-playing/preferences.json`. Downloaded covers are
+kept in `$XDG_RUNTIME_DIR/omarchy-now-playing/art`, which lives in memory: the
+32 used last, gone at logout. Version 1.1.0 also cached app icons in
+`${XDG_CACHE_HOME:-~/.cache}/omarchy-now-playing/icons`; nothing reads them
+any more, and the folder can be deleted.
 
 ## Translations
 
