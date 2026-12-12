@@ -10,8 +10,9 @@ once, so the bench scenarios can drive track changes without touching the
 user's real players. Art, when a track has it, is a small PNG generated with
 ImageMagick into $XDG_RUNTIME_DIR, so the plugin probes it like a browser's.
 With --art-base, the art URL is that base followed by the file's name instead,
-for a server that serves the folder (python3 -m http.server -d DIR), so the
-plugin downloads it like a streaming app's.
+for a server that serves the folder (python3 -m http.server -d DIR). The
+plugin downloads only from public addresses, so a server on this computer
+shows how a refused cover looks (the spectrum).
 With --skip-gap, a skip first reports Stopped with no metadata for that long,
 as YouTube Music in Chromium does. Stop ends the session the way closing a
 browser tab does: Stopped, with no metadata, for good.

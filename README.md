@@ -83,7 +83,9 @@ Everything ships with Omarchy:
 - **ImageMagick** (`magick`) prepares every cover for display and spots
   placeholder art. Without it, the spectrum shows instead of covers.
 - **curl** downloads covers that players give as web addresses. Without it,
-  those tracks show the spectrum.
+  those tracks show the spectrum. Covers are only downloaded from public
+  addresses: a player that serves its art from this computer or the local
+  network over HTTP shows the spectrum instead.
 
 ## Usage
 
@@ -135,7 +137,8 @@ on macOS. The popup returns to what is playing every time it opens.
 | `BarWidget.qml` | The bar icon on each monitor. Its popup (`components/NowPlayingPopup.qml`) is built the first time it opens. |
 | `components/` | The popup's parts, and the service's helpers: `TrackDisplay` holds metadata through the brief blanks players send between tracks and checks new covers; `SourceWatch` keeps a source in the list through such a blank; `ScriptRunner` runs the scripts; `Preferences` keeps the cover style. |
 | `lib/` | The logic, as plain JavaScript with no QML in it: which player to show and act on, streams, the hold rules, cover styles, the spectrum, the keys. Tested in Node. |
-| `scripts/prepare-art.sh` | Makes every new cover safe to show before Qt sees it: downloads a web address (only while the popup is open; HTTP(S) only, at most 10 MiB, within 8 seconds), takes a local file of at most 20 MiB, and has ImageMagick, with memory, size and time limits, turn a PNG, JPEG, WebP or GIF into a PNG of at most 512 px in a private cache. It also measures how close local art is to the player's own icon: a near match is Chromium's placeholder, not a cover. |
+| `scripts/prepare-art.sh` | Makes every new cover safe to show before Qt sees it: downloads a web address (only while the popup is open; HTTP(S) only, to public addresses only, every redirect checked before it connects, at most 10 MiB, within 8 seconds), takes a local file of at most 20 MiB, and has ImageMagick, with memory, size and time limits, turn a PNG, JPEG, WebP or GIF into a PNG of at most 512 px in a private cache. It also measures how close local art is to the player's own icon: a near match is Chromium's placeholder, not a cover. |
+| `scripts/public-address.awk` | Decides which addresses a download may go to: public ones only, never loopback, private, link-local, multicast or reserved space. |
 | `shaders/` | The duotone shader, with its compiled `.qsb` (rebuilt by `tools/build-shaders.sh`). |
 | `i18n/` | One catalog per Omarchy language. |
 

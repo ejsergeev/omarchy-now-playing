@@ -13,8 +13,15 @@
 # DIR is private: made with mode 0700, and refused if it is a link or another
 # user's. Prepared covers are named by a hash, of the file's bytes or of the
 # URL, so a cover already prepared is printed at once; DIR keeps the 32 used
-# last. Every slow step stops itself (curl's --max-time, timeout around
-# ImageMagick), so nothing outlives the plugin's watchdog for long.
+# last. Every slow step stops itself (an 8 s deadline on the download,
+# timeout around ImageMagick), so nothing outlives the plugin's watchdog.
+#
+# A download only goes to public addresses. curl follows no redirect itself:
+# each address, the first and every redirect (at most 3), is checked before
+# anything connects: HTTP(S), a plain host name or IP literal, no user info,
+# and every address the name resolves to public (scripts/public-address.awk).
+# curl is then pinned to the address checked (--resolve), so the name cannot
+# resolve elsewhere in between, and told to use no proxy.
 set -u
 dir=$1
 kind=$2
@@ -59,14 +66,57 @@ if [ -s "$file" ]; then
   touch -- "$file"
 else
   if [ "$kind" = url ]; then
-    # HTTP(S) only, redirects included; a larger body is stopped as it
-    # arrives; only what the server calls an image.
     command -v curl >/dev/null 2>&1 || exit 1
-    type=$(curl --silent --fail --location --max-redirs 3 \
-      --proto =http,https --proto-redir =http,https \
-      --connect-timeout 4 --max-time 8 --max-filesize "$max_download" \
-      --output "$download" --write-out '%{content_type}' -- "$source") || exit 1
-    case $type in
+    url=$source
+    hops=0
+    deadline=$(($(date +%s) + 8))
+    while :; do
+      # Only characters a URL may hold, so curl reads it as checked here.
+      printf '%s' "$url" | grep -qE "^[]A-Za-z0-9._~:/?#@!\$&'()*+,;=%[-]+\$" || exit 1
+      printf '%s' "$url" | grep -q ']' && { printf '%s' "$url" | grep -qE '^[^/]*//\[[0-9A-Fa-f:]+\]' || exit 1; }
+      case $url in
+        [Hh][Tt][Tt][Pp]://*) port=80 ;;
+        [Hh][Tt][Tt][Pp][Ss]://*) port=443 ;;
+        *) exit 1 ;;
+      esac
+      rest=${url#*://}
+      authority=${rest%%[/?#]*}
+      case $authority in
+        '' | *@*) exit 1 ;;
+        \[*\]) host=${authority#\[}; host=${host%\]} ;;
+        \[*\]:*) host=${authority%%\]*}; host=${host#\[}; port=${authority##*\]:} ;;
+        *:*) host=${authority%%:*}; port=${authority#*:} ;;
+        *) host=$authority ;;
+      esac
+      case $port in '' | *[!0-9]*) exit 1 ;; esac
+      host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
+      # A dotted IPv4, an IPv6 literal, or a name whose last label starts
+      # with a letter: nothing a resolver might read as a number otherwise.
+      case $authority in
+        \[*) printf '%s' "$host" | grep -qE '^[0-9a-f:]+$' || exit 1 ;;
+        *) printf '%s' "$host" | grep -qE '^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$|^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)*[a-z]([a-z0-9-]*[a-z0-9])?$' || exit 1 ;;
+      esac
+      address=$(getent ahosts "$host" | awk '{ print $1 }' | awk -f "${0%/*}/public-address.awk")
+      [ -n "$address" ] || exit 1
+      case $address in *:*) pin="[$address]" ;; *) pin=$address ;; esac
+      left=$((deadline - $(date +%s)))
+      [ "$left" -gt 0 ] || exit 1
+      reply=$(curl --silent --globoff --noproxy '*' --proto =http,https --max-redirs 0 \
+        --resolve "$host:$port:$pin" --connect-timeout 4 --max-time "$left" \
+        --max-filesize "$max_download" --output "$download" \
+        --write-out '%{http_code}\n%{content_type}\n%{redirect_url}' -- "$url") || exit 1
+      code=$(printf '%s\n' "$reply" | sed -n 1p)
+      case $code in
+        2??) break ;;
+        301 | 302 | 303 | 307 | 308) ;;
+        *) exit 1 ;;
+      esac
+      hops=$((hops + 1))
+      [ "$hops" -le 3 ] || exit 1
+      url=$(printf '%s\n' "$reply" | sed -n 3p)
+    done
+    # Only what the server calls an image.
+    case $(printf '%s\n' "$reply" | sed -n 2p) in
       image/*) ;;
       *) exit 1 ;;
     esac
