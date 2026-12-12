@@ -144,9 +144,10 @@ Item {
     playersByKey: root.playersByKey
     lastSkip: root.lastSkip
     iconNames: root.iconNames
-    probeScript: root.scriptPath("probe-art.sh")
-    fetchScript: root.scriptPath("fetch-art.sh")
-    artDir: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/omarchy-now-playing/art"
+    prepareScript: root.scriptPath("prepare-art.sh")
+    // Private to the user: the runtime directory, else the user's cache.
+    artDir: (Quickshell.env("XDG_RUNTIME_DIR")
+      || Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/omarchy-now-playing/art"
     fetchAllowed: root.openPopups > 0
     metrics: root.metrics
   }
