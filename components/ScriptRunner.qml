@@ -5,7 +5,10 @@ import Quickshell.Io
 // waits, replacing any request already waiting, so a burst of requests runs
 // the first and the newest only. Every run ends in exactly one finished():
 // ok is false when the script exited non-zero, could not start, or hung past
-// timeout (it is then killed, and the next run waits for it to be gone).
+// timeout. Each run is started under timeout(1), set to stop it 2 s before
+// that: on expiry, or when the watchdog terminates it, timeout signals the
+// run's whole process group, so no child (a resolver, curl, ImageMagick)
+// outlives it. The next run waits for a stopped one to be gone.
 QtObject {
   id: runner
 
@@ -34,7 +37,8 @@ QtObject {
     output = ""
     outputDone = false
     exitCode = -1
-    process.command = current.command
+    const seconds = Math.max(1, Math.floor(timeout / 1000) - 2)
+    process.command = ["timeout", "-k", "1", String(seconds)].concat(current.command)
     process.running = true
     watchdog.restart()
     if (metrics) metrics.count("spawns")
@@ -42,7 +46,7 @@ QtObject {
 
   function settle(ok) {
     watchdog.stop()
-    var done = current
+    const done = current
     current = null
     finished(done.tag, ok, ok ? output.trim() : "")
     startWaiting()

@@ -13,15 +13,18 @@
 # DIR is private: made with mode 0700, and refused if it is a link or another
 # user's. Prepared covers are named by a hash, of the file's bytes or of the
 # URL, so a cover already prepared is printed at once; DIR keeps the 32 used
-# last. Every slow step stops itself (an 8 s deadline on the download,
-# timeout around ImageMagick), so nothing outlives the plugin's watchdog.
+# last. Every slow step stops itself (one 8 s deadline on name resolution and
+# the download, timeout around ImageMagick), and the plugin runs the script
+# under timeout(1), which stops its whole process group if it still hangs.
+# The timeouts here run with --foreground so they stay in that group.
 #
 # A download only goes to public addresses. curl follows no redirect itself:
 # each address, the first and every redirect (at most 3), is checked before
 # anything connects: HTTP(S), a plain host name or IP literal, no user info,
 # and every address the name resolves to public (scripts/public-address.awk).
 # curl is then pinned to the address checked (--resolve), so the name cannot
-# resolve elsewhere in between, and told to use no proxy.
+# resolve elsewhere in between, reads no startup file (--disable, so no
+# .curlrc can add a proxy, a host mapping or a redirect), and uses no proxy.
 set -u
 dir=$1
 kind=$2
@@ -96,12 +99,16 @@ else
         \[*) printf '%s' "$host" | grep -qE '^[0-9a-f:]+$' || exit 1 ;;
         *) printf '%s' "$host" | grep -qE '^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$|^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)*[a-z]([a-z0-9-]*[a-z0-9])?$' || exit 1 ;;
       esac
-      address=$(getent ahosts "$host" | awk '{ print $1 }' | awk -f "${0%/*}/public-address.awk")
+      left=$((deadline - $(date +%s)))
+      [ "$left" -gt 0 ] || exit 1
+      address=$(timeout --foreground -k 1 "$left" getent ahosts "$host" | awk '{ print $1 }' |
+        awk -f "${0%/*}/public-address.awk")
       [ -n "$address" ] || exit 1
       case $address in *:*) pin="[$address]" ;; *) pin=$address ;; esac
       left=$((deadline - $(date +%s)))
       [ "$left" -gt 0 ] || exit 1
-      reply=$(curl --silent --globoff --noproxy '*' --proto =http,https --max-redirs 0 \
+      # --disable must come first.
+      reply=$(curl --disable --silent --globoff --noproxy '*' --proto =http,https --max-redirs 0 \
         --resolve "$host:$port:$pin" --connect-timeout 4 --max-time "$left" \
         --max-filesize "$max_download" --output "$download" \
         --write-out '%{http_code}\n%{content_type}\n%{redirect_url}' -- "$url") || exit 1
@@ -130,7 +137,7 @@ else
     474946383761* | 474946383961*) coder=gif ;;
     *) exit 1 ;;
   esac
-  timeout -k 1 4 magick -limit memory 64MiB -limit map 128MiB -limit disk 0 \
+  timeout --foreground -k 1 4 magick -limit memory 64MiB -limit map 128MiB -limit disk 0 \
     -limit area 32MP -limit width 16KP -limit height 16KP -limit time 3 \
     -define jpeg:size=1024x1024 "$coder:$input[0]" -auto-orient \
     -resize '512x512>' -strip "png:$part" 2>/dev/null || exit 1
@@ -147,7 +154,7 @@ printf '%s\n' "$file"
 # shellcheck source=scripts/icons.sh
 . "${0%/*}/icons.sh"
 icon=$(find_icon "$@") || exit 0
-timeout -k 1 4 magick -limit memory 64MiB -limit map 128MiB -limit disk 0 \
+timeout --foreground -k 1 4 magick -limit memory 64MiB -limit map 128MiB -limit disk 0 \
   -limit time 3 "png:$file" -background none "$icon[0]" -resize '64x64!' \
   -alpha on -metric RMSE -compare -format '%[distortion]\n' info: 2>/dev/null
 exit 0
